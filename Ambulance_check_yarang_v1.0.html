@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบตรวจเช็คอุปกรณ์รถพยาบาล 4 คัน - โรงพยาบาลยะรัง (v1.1)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap');
+    body {
+      font-family: 'Sarabun', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-gradient-to-r from-sky-800 via-blue-700 to-cyan-700 text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="flex items-center gap-3.5">
+        <div class="w-12 h-12 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center text-2xl font-bold shrink-0">
+          🚑
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-xl md:text-2xl font-bold tracking-tight">
+              ระบบตรวจเช็คอุปกรณ์รถพยาบาล 4 คัน (<span id="headerTotalItems">96</span> รายการ)
+            </h1>
+            <span id="dbStatusBadge" class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-100 border border-emerald-300/30">
+              <span class="w-2 h-2 rounded-full bg-emerald-300"></span>
+              <span id="dbStatusText">Local / Ready</span>
+            </span>
+          </div>
+          <p class="text-sm text-sky-100 mt-0.5">
+            กลุ่มงานการพยาบาลผู้ป่วยนอกและอุบัติเหตุฉุกเฉิน โรงพยาบาลยะรัง
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="openSettingsModal()" class="px-3.5 py-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/25 text-sm font-medium transition cursor-pointer">
+          ⚙️ ตั้งค่า Supabase &amp; Telegram
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="bg-sky-950/35 border-t border-white/15">
+      <div class="max-w-7xl mx-auto px-4 flex flex-wrap gap-1">
+        <button id="tab-form" onclick="switchTab('form')" class="tab-btn px-4 py-2.5 text-sm font-semibold rounded-t-lg bg-white text-sky-900 cursor-pointer">
+          📝 แบบฟอร์มตรวจเช็ค
+        </button>
+        <button id="tab-dashboard" onclick="switchTab('dashboard')" class="tab-btn px-4 py-2.5 text-sm font-semibold rounded-t-lg text-sky-100 hover:bg-white/10 transition cursor-pointer">
+          📊 แดชบอร์ดสรุปผล
+        </button>
+        <button id="tab-history" onclick="switchTab('history')" class="tab-btn px-4 py-2.5 text-sm font-semibold rounded-t-lg text-sky-100 hover:bg-white/10 transition cursor-pointer">
+          🕒 ประวัติการตรวจเช็ค
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6">
+
+    <!-- ==================== TAB 1: FORM ==================== -->
+    <section id="view-form" class="space-y-6">
+
+      <!-- 1. เลือกหมายเลขรถพยาบาล -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="text-base font-bold text-slate-800 mb-3">1. เลือกหมายเลขรถพยาบาลที่ทำการตรวจเช็ค</h2>
+        <div id="vehicleCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5"></div>
+      </div>
+
+      <!-- 2. ข้อมูลผู้ตรวจและเวรการทำงาน -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h2 class="text-base font-bold text-slate-800 mb-4">2. ข้อมูลผู้ตรวจและเวรการทำงาน</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label for="inspectorName" class="block text-sm font-medium text-slate-700 mb-1.5">
+              ชื่อ-นามสกุล ผู้ตรวจ <span class="text-rose-600">*</span>
+            </label>
+            <input id="inspectorName" type="text" placeholder="ระบุชื่อ-นามสกุล ผู้ตรวจเช็ค"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1.5">
+              เวรการทำงาน <span class="text-rose-600">*</span>
+            </label>
+            <div id="shiftButtons" class="grid grid-cols-3 gap-2">
+              <button type="button" data-shift="เวรเช้า (08:00 - 16:00)" onclick="selectShift(this)"
+                class="shift-btn py-2 px-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-sky-50 transition cursor-pointer">
+                เวรเช้า<br><span class="font-normal text-[11px] text-slate-500">08:00 - 16:00</span>
+              </button>
+              <button type="button" data-shift="เวรบ่าย (16:00 - 24:00)" onclick="selectShift(this)"
+                class="shift-btn py-2 px-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-sky-50 transition cursor-pointer">
+                เวรบ่าย<br><span class="font-normal text-[11px] text-slate-500">16:00 - 24:00</span>
+              </button>
+              <button type="button" data-shift="เวรดึก (00:00 - 08:00)" onclick="selectShift(this)"
+                class="shift-btn py-2 px-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-sky-50 transition cursor-pointer">
+                เวรดึก<br><span class="font-normal text-[11px] text-slate-500">00:00 - 08:00</span>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label for="checkDateTime" class="block text-sm font-medium text-slate-700 mb-1.5">
+              วันที่และเวลาตรวจ <span class="text-rose-600">*</span>
+            </label>
+            <input id="checkDateTime" type="datetime-local"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. เลือกหมวดหมู่อุปกรณ์และตรวจเช็ค -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-800">3. เลือกหมวดหมู่อุปกรณ์ (<span id="categoryCountLabel">8</span> หมวดหมู่)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">เลือกสถานะรายรายการ หรือกดปุ่มเลือก "พร้อมใช้" ทั้งหมดเพื่อความรวดเร็ว</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="markAllReady()"
+              class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold transition cursor-pointer">
+              ✅ เลือก "พร้อมใช้" ทั้งหมด (<span class="total-items-count">96</span> รายการ)
+            </button>
+            <button type="button" id="toggleAllCategoriesBtn" onclick="toggleShowAllCategories()"
+              class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-semibold transition cursor-pointer">
+              แสดงครบทุกหมวดหมู่ (<span class="total-items-count">96</span> รายการ)
+            </button>
+          </div>
+        </div>
+
+        <!-- Category Pills -->
+        <div id="categoryPills" class="flex flex-wrap gap-2 pb-2 border-b border-slate-100"></div>
+
+        <!-- Category Prev/Next Bar -->
+        <div class="flex items-center justify-between bg-slate-50 px-3.5 py-2 rounded-xl border border-slate-200">
+          <button type="button" onclick="prevCategory()"
+            class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer">
+            ◀ หมวดก่อนหน้า
+          </button>
+          <span id="currentCategoryBanner" class="text-xs sm:text-sm font-bold text-sky-900">
+            แสดงครบทั้ง 8 หมวดหมู่
+          </span>
+          <button type="button" onclick="nextCategory()"
+            class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer">
+            หมวดถัดไป ▶
+          </button>
+        </div>
+
+        <!-- Live Summary Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+            <div class="text-xs text-slate-500">ทั้งหมด</div>
+            <div id="liveTotal" class="text-lg font-bold text-slate-800">96</div>
+          </div>
+          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+            <div class="text-xs text-emerald-700">พร้อมใช้</div>
+            <div id="liveReady" class="text-lg font-bold text-emerald-700">96</div>
+          </div>
+          <div class="p-3 rounded-xl bg-rose-50 border border-rose-200">
+            <div class="text-xs text-rose-700">ชำรุด</div>
+            <div id="liveRepair" class="text-lg font-bold text-rose-700">0</div>
+          </div>
+          <div class="p-3 rounded-xl bg-amber-50 border border-amber-200">
+            <div class="text-xs text-amber-700">ต้องเติม</div>
+            <div id="liveRefill" class="text-lg font-bold text-amber-700">0</div>
+          </div>
+        </div>
+
+        <!-- Equipment List Container -->
+        <div id="equipmentContainer" class="space-y-5"></div>
+
+        <!-- Submit Bar -->
+        <div class="pt-4 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div id="submitMessage" class="text-sm font-medium text-slate-600"></div>
+          <button type="button" id="submitBtn" onclick="submitInspection()"
+            class="px-6 py-3 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-sm shadow-sm transition cursor-pointer">
+            💾 บันทึกผลการตรวจเช็คและแจ้งเตือน (<span class="total-items-count">96</span> รายการ)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: DASHBOARD ==================== -->
+    <section id="view-dashboard" class="space-y-6 hidden">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <h2 class="text-base font-bold text-slate-800">แดชบอร์ดสรุปผลการตรวจเช็คอุปกรณ์รถพยาบาล - โรงพยาบาลยะรัง</h2>
+          <p class="text-xs text-slate-500 mt-0.5">อ้างอิงสถานะการตรวจเช็คล่าสุดของแต่ละคัน</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="text-xs font-semibold text-slate-600">เลือกแสดงข้อมูล:</label>
+          <select id="dashVehicleFilter" onchange="renderDashboard()"
+            class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+            <option value="ALL">รถพยาบาลทั้งหมด (4 คัน)</option>
+            <option value="คันที่ 1 (รถ Refer)">คันที่ 1 (รถ Refer)</option>
+            <option value="คันที่ 2 (รถ EMS)">คันที่ 2 (รถ EMS)</option>
+            <option value="คันที่ 3">คันที่ 3</option>
+            <option value="คันที่ 4">คันที่ 4</option>
+          </select>
+          <button type="button" onclick="refreshAllData()"
+            class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold transition cursor-pointer">
+            🔄 รีเฟรชข้อมูล
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="text-xs font-semibold text-slate-500">อัตราความพร้อมอุปกรณ์ (สถานะล่าสุด)</div>
+          <div id="kpiReadiness" class="text-3xl font-bold text-emerald-600 mt-2">0%</div>
+          <div class="text-xs text-slate-400 mt-1">คำนวณจากสัดส่วนอุปกรณ์พร้อมใช้</div>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="text-xs font-semibold text-slate-500">จำนวนการตรวจเช็ครวม</div>
+          <div id="kpiTotalChecks" class="text-3xl font-bold text-sky-700 mt-2">0</div>
+          <div class="text-xs text-slate-400 mt-1">ครั้งที่บันทึกลงระบบ</div>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="text-xs font-semibold text-slate-500">รายการอุปกรณ์ชำรุด (ต้องซ่อม)</div>
+          <div id="kpiRepair" class="text-3xl font-bold text-rose-600 mt-2">0</div>
+          <div class="text-xs text-slate-400 mt-1">อ้างอิงสถานะล่าสุด</div>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="text-xs font-semibold text-slate-500">รายการขาดแคลน (ต้องเติม)</div>
+          <div id="kpiRefill" class="text-3xl font-bold text-amber-600 mt-2">0</div>
+          <div class="text-xs text-slate-400 mt-1">อ้างอิงสถานะล่าสุด</div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <h3 class="text-sm font-bold text-slate-800 mb-3">เปรียบเทียบความพร้อมของรถพยาบาล 4 คัน (การตรวจล่าสุด)</h3>
+          <div class="h-64">
+            <canvas id="vehicleBarChart"></canvas>
+          </div>
+        </div>
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <h3 class="text-sm font-bold text-slate-800 mb-3">สัดส่วนสถานะอุปกรณ์รวม (<span class="total-items-count">96</span> รายการ)</h3>
+          <div class="h-64 flex items-center justify-center">
+            <canvas id="statusDoughnutChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Urgent Items Table -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <h3 class="text-base font-bold text-slate-800 mb-3">🚨 รายการอุปกรณ์ที่ต้องดำเนินการแก้ไขด่วน (สถานะล่าสุด)</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                <th class="py-2.5 px-3">หมายเลขรถ</th>
+                <th class="py-2.5 px-3">รหัสอุปกรณ์</th>
+                <th class="py-2.5 px-3">ชื่ออุปกรณ์</th>
+                <th class="py-2.5 px-3">หมวดหมู่</th>
+                <th class="py-2.5 px-3">สถานะปัญหา</th>
+                <th class="py-2.5 px-3">หมายเหตุ</th>
+                <th class="py-2.5 px-3">วันที่ตรวจล่าสุด</th>
+              </tr>
+            </thead>
+            <tbody id="urgentTableBody" class="divide-y divide-slate-100">
+              <tr>
+                <td colspan="7" class="py-6 text-center text-slate-400">ไม่มีรายการแจ้งชำรุดหรือขาดแคลน</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: HISTORY ==================== -->
+    <section id="view-history" class="space-y-6 hidden">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-800">ประวัติการตรวจเช็คทั้งหมด</h2>
+            <p class="text-xs text-slate-500 mt-0.5">ตรวจสอบรายการย้อนหลัง ค้นหา หรือส่งออกข้อมูลเป็นไฟล์ CSV</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="historyVehicleFilter" onchange="renderHistory()"
+              class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+              <option value="ALL">รถพยาบาล: ทั้งหมด (4 คัน)</option>
+              <option value="คันที่ 1 (รถ Refer)">คันที่ 1 (รถ Refer)</option>
+              <option value="คันที่ 2 (รถ EMS)">คันที่ 2 (รถ EMS)</option>
+              <option value="คันที่ 3">คันที่ 3</option>
+              <option value="คันที่ 4">คันที่ 4</option>
+            </select>
+            <input id="historySearch" type="text" oninput="renderHistory()" placeholder="ค้นหาผู้ตรวจ / เวร / วันที่..."
+              class="rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            <button type="button" onclick="exportHistoryCSV()"
+              class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition cursor-pointer">
+              📥 Export CSV
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 border-b border-slate-200">
+                <th class="py-2.5 px-3">วันที่ / เวลา</th>
+                <th class="py-2.5 px-3">หมายเลขรถ</th>
+                <th class="py-2.5 px-3">ผู้ตรวจเช็ค</th>
+                <th class="py-2.5 px-3">เวร</th>
+                <th class="py-2.5 px-3 text-center">พร้อมใช้</th>
+                <th class="py-2.5 px-3 text-center">ชำรุด</th>
+                <th class="py-2.5 px-3 text-center">ต้องเติม</th>
+                <th class="py-2.5 px-3 text-center">การจัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Detail Modal -->
+  <div id="detailModal" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-800">รายละเอียดรายงานการตรวจเช็ค</h3>
+        <button type="button" onclick="closeDetailModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold cursor-pointer">×</button>
+      </div>
+      <div id="detailModalBody" class="p-5 overflow-y-auto space-y-4 text-sm"></div>
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end">
+        <button type="button" onclick="closeDetailModal()" class="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-sm font-semibold cursor-pointer">
+          ปิดหน้าต่าง
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-800">ตั้งค่าระบบ Supabase &amp; Telegram Notification</h3>
+        <button type="button" onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold cursor-pointer">×</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-6 text-sm">
+        <!-- 1. Supabase -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="font-bold text-slate-800">1. ตั้งค่า Supabase Database (ตาราง: <code class="text-sky-700">ambulance_inspections</code>)</h4>
+            <button type="button" onclick="testSupabaseConnection()"
+              class="px-3 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-xs font-semibold cursor-pointer">
+              ทดสอบเชื่อมต่อ Supabase
+            </button>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Supabase Project URL</label>
+            <input id="cfgSupabaseUrl" type="text" placeholder="https://xxxx.supabase.co"
+              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Supabase Anon Key</label>
+            <input id="cfgSupabaseKey" type="password" placeholder="eyJhbGciOi..."
+              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+
+        <!-- 2. Telegram -->
+        <div class="space-y-3 pt-4 border-t border-slate-200">
+          <div class="flex items-center justify-between">
+            <h4 class="font-bold text-slate-800">2. ตั้งค่าการแจ้งเตือน Telegram Bot</h4>
+            <button type="button" onclick="testTelegram()"
+              class="px-3 py-1.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-800 text-xs font-semibold cursor-pointer">
+              ทดสอบส่ง Telegram
+            </button>
+          </div>
+          <p class="text-xs text-slate-500">
+            ใส่ Bot Token จาก @BotFather และ Chat ID กลุ่ม/บุคคล เพื่อรับแจ้งเตือนเมื่อมีบันทึกตรวจเช็คทันที
+          </p>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Bot Token</label>
+              <input id="cfgTelegramToken" type="text" placeholder="123456789:ABCdef..."
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Chat ID (กลุ่ม/ส่วนตัว)</label>
+              <input id="cfgTelegramChatId" type="text" placeholder="-100xxxxxxxxxx"
+                class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+        <button type="button" onclick="resetSettings()" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-sm font-semibold cursor-pointer">
+          คืนค่าเริ่มต้น
+        </button>
+        <button type="button" onclick="saveSettings()" class="px-5 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-sm font-semibold cursor-pointer">
+          บันทึกการตั้งค่าทั้งหมด
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const VEHICLES = [
+      { id: 'คันที่ 1 (รถ Refer)', title: 'คันที่ 1 (รถ Refer)', subtitle: 'รถส่งต่อผู้ป่วยวิกฤต' },
+      { id: 'คันที่ 2 (รถ EMS)', title: 'คันที่ 2 (รถ EMS)', subtitle: 'รถกู้ชีพฉุกเฉินออกรับเหตุ' },
+      { id: 'คันที่ 3', title: 'คันที่ 3', subtitle: 'รถพยาบาลสำรอง/ทั่วไป' },
+      { id: 'คันที่ 4', title: 'คันที่ 4', subtitle: 'รถพยาบาลสำรอง/ทั่วไป' }
+    ];
+
+    const CATEGORIES = [
+      { id: 'cat-1', name: '1. ระบบทางเดินหายใจและช่วยหายใจ' },
+      { id: 'cat-2', name: '2. ระบบไหลเวียนเลือดและติดตามสัญญาณชีพ' },
+      { id: 'cat-3', name: '3. ชุดปฐมพยาบาล ห้ามเลือด และทำแผล' },
+      { id: 'cat-4', name: '4. ชุดดามกระดูกและเคลื่อนย้ายผู้ป่วย' },
+      { id: 'cat-5', name: '5. ยา สารน้ำ และเวชภัณฑ์ฉุกเฉิน' },
+      { id: 'cat-6', name: '6. อุปกรณ์ป้องกันการติดเชื้อและสุขอนามัย' },
+      { id: 'cat-7', name: '7. ระบบสื่อสาร ไฟสัญญาณ และความปลอดภัย' },
+      { id: 'cat-8', name: '8. อุปกรณ์ประกอบรถและเอกสารประจำรถ' }
+    ];
+
+    const EQUIPMENT_LIST = (() => {
+      const items = [];
+      let idx = 1;
+      CATEGORIES.forEach((cat) => {
+        for (let i = 1; i <= 12; i++) {
+          const code = 'EQ-' + String(idx).padStart(3, '0');
+          items.push({
+            code,
+            name: `รายการอุปกรณ์ ${cat.name.replace(/^\d+\.\s*/, '')} ลำดับที่ ${i}`,
+            categoryId: cat.id,
+            categoryName: cat.name
+          });
+          idx++;
+        }
+      });
+      return items;
+    })();
+
+    const SUPABASE_TABLE = 'ambulance_inspections';
+    const STORAGE_RECORDS_KEY = 'yarang_ambulance_records_v1';
+    const STORAGE_CONFIG_KEY = 'yarang_ambulance_config_v1';
+
+    let selectedVehicle = VEHICLES[0].id;
+    let selectedShift = 'เวรเช้า (08:00 - 16:00)';
+    let activeCategoryId = CATEGORIES[0].id;
+    let showAllCategories = true;
+    let formState = {};
+    let records = [];
+    let barChartInstance = null;
+    let doughnutChartInstance = null;
+
+    async function initApp() {
+      const total = EQUIPMENT_LIST.length;
+      document.getElementById('headerTotalItems').textContent = total;
+      document.getElementById('categoryCountLabel').textContent = CATEGORIES.length;
+      document.querySelectorAll('.total-items-count').forEach(el => el.textContent = total);
+
+      setDefaultDateTime();
+      loadConfig();
+      loadRecordsLocal();
+      initFormState();
+      renderVehicleCards();
+      highlightDefaultShift();
+      renderCategoryPills();
+      renderEquipmentForm();
+      updateLiveCounts();
+
+      await fetchRecordsFromSupabase(true);
+      renderDashboard();
+      renderHistory();
+    }
+
+    function setDefaultDateTime() {
+      const now = new Date();
+      now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+      document.getElementById('checkDateTime').value = now.toISOString().slice(0, 16);
+    }
+
+    function getConfig() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_CONFIG_KEY) || '{}');
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function hasSupabaseConfig(cfg = getConfig()) {
+      return Boolean(cfg.supabaseUrl && cfg.supabaseKey);
+    }
+
+    function getSupabaseRestUrl(cfg = getConfig()) {
+      const base = cfg.supabaseUrl.replace(/\/+$/, '');
+      return `${base}/rest/v1/${SUPABASE_TABLE}`;
+    }
+
+    function getSupabaseHeaders(cfg = getConfig(), preferReturn = false) {
+      const headers = {
+        apikey: cfg.supabaseKey,
+        Authorization: `Bearer ${cfg.supabaseKey}`,
+        'Content-Type': 'application/json'
+      };
+      if (preferReturn) {
+        headers.Prefer = 'return=representation';
+      }
+      return headers;
+    }
+
+    function loadConfig() {
+      try {
+        const cfg = getConfig();
+        document.getElementById('cfgSupabaseUrl').value = cfg.supabaseUrl || '';
+        document.getElementById('cfgSupabaseKey').value = cfg.supabaseKey || '';
+        document.getElementById('cfgTelegramToken').value = cfg.telegramToken || '';
+        document.getElementById('cfgTelegramChatId').value = cfg.telegramChatId || '';
+        updateDbBadge(hasSupabaseConfig(cfg) ? 'connected' : 'local');
+      } catch (e) {
+        updateDbBadge('local');
+      }
+    }
+
+    function updateDbBadge(mode) {
+      const badge = document.getElementById('dbStatusBadge');
+      const text = document.getElementById('dbStatusText');
+      if (mode === 'connected') {
+        text.textContent = 'Supabase Connected';
+        badge.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-500/25 text-emerald-100 border border-emerald-300/40';
+      } else if (mode === 'error') {
+        text.textContent = 'Supabase Error (Local)';
+        badge.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-rose-500/25 text-rose-100 border border-rose-300/40';
+      } else {
+        text.textContent = 'Local Browser Storage';
+        badge.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-100 border border-sky-300/30';
+      }
+    }
+
+    async function saveSettings() {
+      const cfg = {
+        supabaseUrl: document.getElementById('cfgSupabaseUrl').value.trim(),
+        supabaseKey: document.getElementById('cfgSupabaseKey').value.trim(),
+        telegramToken: document.getElementById('cfgTelegramToken').value.trim(),
+        telegramChatId: document.getElementById('cfgTelegramChatId').value.trim()
+      };
+      localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(cfg));
+      closeSettingsModal();
+      if (hasSupabaseConfig(cfg)) {
+        await fetchRecordsFromSupabase(false);
+        renderDashboard();
+        renderHistory();
+      } else {
+        updateDbBadge('local');
+      }
+      alert('บันทึกการตั้งค่าเรียบร้อยแล้ว');
+    }
+
+    function resetSettings() {
+      localStorage.removeItem(STORAGE_CONFIG_KEY);
+      loadConfig();
+      alert('คืนค่าการตั้งค่าเริ่มต้นเรียบร้อยแล้ว');
+    }
+
+    async function testSupabaseConnection() {
+      const url = document.getElementById('cfgSupabaseUrl').value.trim();
+      const key = document.getElementById('cfgSupabaseKey').value.trim();
+      if (!url || !key) {
+        alert('กรุณากรอก Supabase Project URL และ Supabase Anon Key ก่อนทดสอบ');
+        return;
+      }
+      try {
+        const endpoint = `${url.replace(/\/+$/, '')}/rest/v1/${SUPABASE_TABLE}?select=id&limit=1`;
+        const res = await fetch(endpoint, {
+          method: 'GET',
+          headers: {
+            apikey: key,
+            Authorization: `Bearer ${key}`
+          }
+        });
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error(`HTTP ${res.status}: ${errText}`);
+        }
+        alert('เชื่อมต่อตาราง Supabase สำเร็จเรียบร้อยแล้ว');
+      } catch (err) {
+        alert('เชื่อมต่อ Supabase ไม่สำเร็จ: ' + err.message);
+      }
+    }
+
+    function normalizeRecord(row) {
+      let parsedItems = {};
+      if (typeof row.items === 'string') {
+        try { parsedItems = JSON.parse(row.items); } catch (e) { parsedItems = {}; }
+      } else if (row.items && typeof row.items === 'object') {
+        parsedItems = row.items;
+      }
+      const dateStr = row.date_str ?? row.dateStr ?? '';
+      return {
+        id: row.id,
+        dateStr,
+        vehicle: row.vehicle || '',
+        inspector: row.inspector || '',
+        shift: row.shift || '',
+        readyCount: Number(row.ready_count ?? row.readyCount ?? 0),
+        repairCount: Number(row.repair_count ?? row.repairCount ?? 0),
+        refillCount: Number(row.refill_count ?? row.refillCount ?? 0),
+        totalCount: Number(row.total_count ?? row.totalCount ?? EQUIPMENT_LIST.length),
+        items: parsedItems,
+        timestamp: Number(row.timestamp || new Date(dateStr).getTime() || Date.now())
+      };
+    }
+
+    function loadRecordsLocal() {
+      try {
+        const raw = localStorage.getItem(STORAGE_RECORDS_KEY);
+        records = raw ? JSON.parse(raw).map(normalizeRecord) : [];
+      } catch (e) {
+        records = [];
+      }
+    }
+
+    function saveRecordsLocal() {
+      localStorage.setItem(STORAGE_RECORDS_KEY, JSON.stringify(records));
+    }
+
+    async function fetchRecordsFromSupabase(silent = false) {
+      const cfg = getConfig();
+      if (!hasSupabaseConfig(cfg)) {
+        updateDbBadge('local');
+        return false;
+      }
+      try {
+        const endpoint = `${getSupabaseRestUrl(cfg)}?select=*&order=timestamp.desc`;
+        const res = await fetch(endpoint, {
+          method: 'GET',
+          headers: getSupabaseHeaders(cfg, false)
+        });
+        if (!res.ok) {
+          const errText = await res.text();
+          throw new Error(`HTTP ${res.status}: ${errText}`);
+        }
+        const rows = await res.json();
+        records = Array.isArray(rows) ? rows.map(normalizeRecord) : [];
+        saveRecordsLocal();
+        updateDbBadge('connected');
+        return true;
+      } catch (err) {
+        console.warn('Fetch Supabase failed:', err);
+        updateDbBadge('error');
+        if (!silent) {
+          alert('ดึงข้อมูลจาก Supabase ไม่สำเร็จ (แสดงข้อมูลสำรองในเครื่องแทน): ' + err.message);
+        }
+        return false;
+      }
+    }
+
+    async function insertRecordToSupabase(record) {
+      const cfg = getConfig();
+      if (!hasSupabaseConfig(cfg)) {
+        return { synced: false, reason: 'not_configured' };
+      }
+      const payload = [{
+        id: record.id,
+        date_str: record.dateStr,
+        vehicle: record.vehicle,
+        inspector: record.inspector,
+        shift: record.shift,
+        ready_count: record.readyCount,
+        repair_count: record.repairCount,
+        refill_count: record.refillCount,
+        total_count: record.totalCount,
+        items: record.items,
+        timestamp: record.timestamp
+      }];
+
+      const res = await fetch(getSupabaseRestUrl(cfg), {
+        method: 'POST',
+        headers: getSupabaseHeaders(cfg, true),
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`HTTP ${res.status}: ${errText}`);
+      }
+      updateDbBadge('connected');
+      return { synced: true };
+    }
+
+    function initFormState() {
+      formState = {};
+      EQUIPMENT_LIST.forEach(item => {
+        formState[item.code] = { status: 'พร้อมใช้', note: '' };
+      });
+    }
+
+    function switchTab(tabName) {
+      ['form', 'dashboard', 'history'].forEach(t => {
+        document.getElementById('view-' + t).classList.toggle('hidden', t !== tabName);
+        const btn = document.getElementById('tab-' + t);
+        if (t === tabName) {
+          btn.className = 'tab-btn px-4 py-2.5 text-sm font-semibold rounded-t-lg bg-white text-sky-900 cursor-pointer';
+        } else {
+          btn.className = 'tab-btn px-4 py-2.5 text-sm font-semibold rounded-t-lg text-sky-100 hover:bg-white/10 transition cursor-pointer';
+        }
+      });
+
+      if (tabName === 'dashboard') renderDashboard();
+      if (tabName === 'history') renderHistory();
+    }
+
+    function renderVehicleCards() {
+      const container = document.getElementById('vehicleCards');
+      container.innerHTML = VEHICLES.map(v => {
+        const active = v.id === selectedVehicle;
+        return `
+          <button type="button" onclick="selectVehicle('${v.id}')"
+            class="text-left p-4 rounded-xl border-2 transition cursor-pointer ${
+              active
+                ? 'border-sky-600 bg-sky-50/80 shadow-sm'
+                : 'border-slate-200 bg-white hover:border-sky-300'
+            }">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold px-2 py-0.5 rounded-md ${active ? 'bg-sky-700 text-white' : 'bg-slate-100 text-slate-600'}">
+                ${active ? 'เลือกอยู่' : 'เลือกคันนี้'}
+              </span>
+              <span class="text-lg">🚑</span>
+            </div>
+            <div class="font-bold text-slate-800 mt-2">${v.title}</div>
+            <div class="text-xs text-slate-500 mt-0.5">${v.subtitle}</div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectVehicle(id) {
+      selectedVehicle = id;
+      renderVehicleCards();
+    }
+
+    function highlightDefaultShift() {
+      document.querySelectorAll('.shift-btn').forEach(btn => {
+        const isSel = btn.dataset.shift === selectedShift;
+        btn.className = isSel
+          ? 'shift-btn py-2 px-2 rounded-xl border-2 border-sky-600 bg-sky-50 text-xs font-bold text-sky-900 cursor-pointer'
+          : 'shift-btn py-2 px-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-sky-50 transition cursor-pointer';
+      });
+    }
+
+    function selectShift(btn) {
+      selectedShift = btn.dataset.shift;
+      highlightDefaultShift();
+    }
+
+    function renderCategoryPills() {
+      const pills = document.getElementById('categoryPills');
+      pills.innerHTML = CATEGORIES.map(cat => {
+        const active = !showAllCategories && cat.id === activeCategoryId;
+        return `
+          <button type="button" onclick="selectCategory('${cat.id}')"
+            class="px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+              active
+                ? 'bg-sky-700 text-white shadow-sm'
+                : 'bg-slate-100 text-slate-700 hover:bg-sky-100'
+            }">
+            ${cat.name}
+          </button>
+        `;
+      }).join('');
+
+      const banner = document.getElementById('currentCategoryBanner');
+      const toggleBtn = document.getElementById('toggleAllCategoriesBtn');
+      if (showAllCategories) {
+        banner.textContent = `แสดงครบทั้ง ${CATEGORIES.length} หมวดหมู่ (${EQUIPMENT_LIST.length} รายการ)`;
+        toggleBtn.className = 'px-3.5 py-2 rounded-xl bg-sky-100 text-sky-900 border border-sky-300 text-xs sm:text-sm font-semibold transition cursor-pointer';
+      } else {
+        const currentCat = CATEGORIES.find(c => c.id === activeCategoryId) || CATEGORIES[0];
+        banner.textContent = currentCat.name;
+        toggleBtn.className = 'px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-semibold transition cursor-pointer';
+      }
+    }
+
+    function selectCategory(catId) {
+      showAllCategories = false;
+      activeCategoryId = catId;
+      renderCategoryPills();
+      renderEquipmentForm();
+    }
+
+    function toggleShowAllCategories() {
+      showAllCategories = !showAllCategories;
+      renderCategoryPills();
+      renderEquipmentForm();
+    }
+
+    function prevCategory() {
+      showAllCategories = false;
+      const idx = CATEGORIES.findIndex(c => c.id === activeCategoryId);
+      const prevIdx = (idx - 1 + CATEGORIES.length) % CATEGORIES.length;
+      activeCategoryId = CATEGORIES[prevIdx].id;
+      renderCategoryPills();
+      renderEquipmentForm();
+    }
+
+    function nextCategory() {
+      showAllCategories = false;
+      const idx = CATEGORIES.findIndex(c => c.id === activeCategoryId);
+      const nextIdx = (idx + 1) % CATEGORIES.length;
+      activeCategoryId = CATEGORIES[nextIdx].id;
+      renderCategoryPills();
+      renderEquipmentForm();
+    }
+
+    function markAllReady() {
+      EQUIPMENT_LIST.forEach(item => {
+        formState[item.code].status = 'พร้อมใช้';
+      });
+      renderEquipmentForm();
+      updateLiveCounts();
+    }
+
+    function setItemStatus(code, status) {
+      formState[code].status = status;
+      updateLiveCounts();
+      renderEquipmentForm();
+    }
+
+    function setItemNote(code, value) {
+      formState[code].note = value;
+    }
+
+    function updateLiveCounts() {
+      let ready = 0, repair = 0, refill = 0;
+      EQUIPMENT_LIST.forEach(item => {
+        const st = formState[item.code]?.status || 'พร้อมใช้';
+        if (st === 'พร้อมใช้') ready++;
+        else if (st === 'ชำรุด') repair++;
+        else if (st === 'ต้องเติม') refill++;
+      });
+      document.getElementById('liveTotal').textContent = EQUIPMENT_LIST.length;
+      document.getElementById('liveReady').textContent = ready;
+      document.getElementById('liveRepair').textContent = repair;
+      document.getElementById('liveRefill').textContent = refill;
+    }
+
+    function renderEquipmentForm() {
+      const container = document.getElementById('equipmentContainer');
+      const targetCategories = showAllCategories
+        ? CATEGORIES
+        : CATEGORIES.filter(c => c.id === activeCategoryId);
+
+      container.innerHTML = targetCategories.map(cat => {
+        const items = EQUIPMENT_LIST.filter(i => i.categoryId === cat.id);
+        return `
+          <div class="border border-slate-200 rounded-xl overflow-hidden">
+            <div class="bg-slate-100 px-4 py-2.5 font-bold text-sm text-slate-800 flex items-center justify-between">
+              <span>${cat.name}</span>
+              <span class="text-xs font-normal text-slate-500">${items.length} รายการ</span>
+            </div>
+            <div class="divide-y divide-slate-100">
+              ${items.map(item => {
+                const state = formState[item.code] || { status: 'พร้อมใช้', note: '' };
+                return `
+                  <div class="p-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 hover:bg-slate-50/70">
+                    <div class="min-w-0 flex-1">
+                      <span class="text-xs font-mono font-semibold text-sky-700 bg-sky-50 px-2 py-0.5 rounded">${item.code}</span>
+                      <span class="text-sm font-medium text-slate-800 ml-2">${item.name}</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <button type="button" onclick="setItemStatus('${item.code}', 'พร้อมใช้')"
+                        class="px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                          state.status === 'พร้อมใช้'
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-emerald-50'
+                        }">
+                        พร้อมใช้
+                      </button>
+                      <button type="button" onclick="setItemStatus('${item.code}', 'ชำรุด')"
+                        class="px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                          state.status === 'ชำรุด'
+                            ? 'bg-rose-600 text-white border-rose-600'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-rose-50'
+                        }">
+                        ชำรุด
+                      </button>
+                      <button type="button" onclick="setItemStatus('${item.code}', 'ต้องเติม')"
+                        class="px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                          state.status === 'ต้องเติม'
+                            ? 'bg-amber-500 text-white border-amber-500'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-amber-50'
+                        }">
+                        ต้องเติม
+                      </button>
+                      <input type="text" value="${escapeHtml(state.note)}"
+                        oninput="setItemNote('${item.code}', this.value)"
+                        placeholder="หมายเหตุ (ถ้ามี)"
+                        class="w-full sm:w-48 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500" />
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function submitInspection() {
+      const inspector = document.getElementById('inspectorName').value.trim();
+      const dtVal = document.getElementById('checkDateTime').value;
+      const msgEl = document.getElementById('submitMessage');
+      const submitBtn = document.getElementById('submitBtn');
+
+      if (!inspector) {
+        msgEl.className = 'text-sm font-semibold text-rose-600';
+        msgEl.textContent = 'กรุณากรอกชื่อ-นามสกุล ผู้ตรวจเช็คก่อนบันทึก';
+        document.getElementById('inspectorName').focus();
+        return;
+      }
+      if (!dtVal) {
+        msgEl.className = 'text-sm font-semibold text-rose-600';
+        msgEl.textContent = 'กรุณาระบุวันที่และเวลาตรวจ';
+        return;
+      }
+
+      let readyCount = 0, repairCount = 0, refillCount = 0;
+      const itemsDetail = {};
+      EQUIPMENT_LIST.forEach(item => {
+        const st = formState[item.code]?.status || 'พร้อมใช้';
+        const note = formState[item.code]?.note || '';
+        if (st === 'พร้อมใช้') readyCount++;
+        else if (st === 'ชำรุด') repairCount++;
+        else if (st === 'ต้องเติม') refillCount++;
+        itemsDetail[item.code] = {
+          name: item.name,
+          category: item.categoryName,
+          status: st,
+          note
+        };
+      });
+
+      const dateStr = dtVal.replace('T', ' ');
+      const record = {
+        id: 'CHK-' + Date.now(),
+        dateStr,
+        vehicle: selectedVehicle,
+        inspector,
+        shift: selectedShift,
+        readyCount,
+        repairCount,
+        refillCount,
+        totalCount: EQUIPMENT_LIST.length,
+        items: itemsDetail,
+        timestamp: new Date(dtVal).getTime() || Date.now()
+      };
+
+      submitBtn.disabled = true;
+      submitBtn.classList.add('opacity-60');
+
+      records.unshift(record);
+      records.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      saveRecordsLocal();
+
+      let dbNote = '(บันทึกในเครื่องแล้ว)';
+      try {
+        const res = await insertRecordToSupabase(record);
+        if (res.synced) {
+          dbNote = '(บันทึกลง Supabase เรียบร้อยแล้ว)';
+          await fetchRecordsFromSupabase(true);
+        }
+      } catch (err) {
+        console.warn('Supabase insert error:', err);
+        updateDbBadge('error');
+        dbNote = `(บันทึกในเครื่องแล้ว แต่ส่งไป Supabase ไม่สำเร็จ: ${err.message})`;
+      }
+
+      msgEl.className = 'text-sm font-semibold text-emerald-700';
+      msgEl.textContent = `บันทึกผลการตรวจเช็ค ${record.vehicle} เรียบร้อยแล้ว ${dbNote}`;
+
+      const cfg = getConfig();
+      if (cfg.telegramToken && cfg.telegramChatId) {
+        await sendTelegramMessage(cfg.telegramToken, cfg.telegramChatId, buildTelegramReportText(record));
+      }
+
+      submitBtn.disabled = false;
+      submitBtn.classList.remove('opacity-60');
+
+      renderDashboard();
+      renderHistory();
+    }
+
+    function buildTelegramReportText(r) {
+      return [
+        '🚑 *รายงานตรวจเช็คอุปกรณ์รถพยาบาล*',
+        '🏥 *โรงพยาบาลยะรัง*',
+        '━━━━━━━━━━━━━━━━━━',
+        `🚘 *รถ:* ${r.vehicle}`,
+        `👤 *ผู้ตรวจ:* ${r.inspector}`,
+        `🕒 *เวร:* ${r.shift}`,
+        `📅 *เวลา:* ${r.dateStr}`,
+        '',
+        `📊 *สรุปผล (${r.totalCount} รายการ):*`,
+        `✅ พร้อมใช้: ${r.readyCount} รายการ`,
+        `🛠️ ชำรุด: ${r.repairCount} รายการ`,
+        `📦 ต้องเติม: ${r.refillCount} รายการ`
+      ].join('\n');
+    }
+
+    async function sendTelegramMessage(token, chatId, text) {
+      try {
+        await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: chatId,
+            text,
+            parse_mode: 'Markdown'
+          })
+        });
+      } catch (e) {
+        console.warn('Telegram send error:', e);
+      }
+    }
+
+    async function testTelegram() {
+      const token = document.getElementById('cfgTelegramToken').value.trim();
+      const chatId = document.getElementById('cfgTelegramChatId').value.trim();
+      if (!token || !chatId) {
+        alert('กรุณากรอก Bot Token และ Chat ID ก่อนทดสอบ');
+        return;
+      }
+      await sendTelegramMessage(token, chatId, '🔔 ทดสอบการแจ้งเตือนระบบตรวจเช็คอุปกรณ์รถพยาบาล - โรงพยาบาลยะรัง');
+      alert('ส่งคำขอทดสอบไปยัง Telegram แล้ว');
+    }
+
+    async function refreshAllData() {
+      if (hasSupabaseConfig()) {
+        await fetchRecordsFromSupabase(false);
+      } else {
+        loadRecordsLocal();
+      }
+      renderDashboard();
+      renderHistory();
+    }
+
+    function getLatestRecordPerVehicle() {
+      const sorted = [...records].sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      const latestMap = {};
+      VEHICLES.forEach(v => {
+        const found = sorted.find(r => r.vehicle === v.id);
+        if (found) latestMap[v.id] = found;
+      });
+      return latestMap;
+    }
+
+    function renderDashboard() {
+      const filterVal = document.getElementById('dashVehicleFilter').value;
+      const latestMap = getLatestRecordPerVehicle();
+
+      const targetVehicles = filterVal === 'ALL'
+        ? VEHICLES.map(v => v.id)
+        : [filterVal];
+
+      let sumReady = 0, sumRepair = 0, sumRefill = 0, sumTotal = 0;
+      const urgentRows = [];
+
+      targetVehicles.forEach(vId => {
+        const rec = latestMap[vId];
+        if (!rec) return;
+        const total = Number(rec.totalCount || EQUIPMENT_LIST.length);
+        const ready = Number(rec.readyCount || 0);
+        const repair = Number(rec.repairCount || 0);
+        const refill = Number(rec.refillCount || 0);
+
+        sumReady += ready;
+        sumRepair += repair;
+        sumRefill += refill;
+        sumTotal += total;
+
+        if (rec.items) {
+          Object.entries(rec.items).forEach(([code, info]) => {
+            if (info.status === 'ชำรุด' || info.status === 'ต้องเติม') {
+              urgentRows.push({
+                vehicle: rec.vehicle,
+                code,
+                name: info.name || code,
+                category: info.category || '-',
+                status: info.status,
+                note: info.note || '-',
+                dateStr: rec.dateStr
+              });
+            }
+          });
+        }
+      });
+
+      const readinessPct = sumTotal > 0 ? ((sumReady / sumTotal) * 100).toFixed(1) : '0.0';
+      const totalChecksCount = filterVal === 'ALL'
+        ? records.length
+        : records.filter(r => r.vehicle === filterVal).length;
+
+      document.getElementById('kpiReadiness').textContent = `${readinessPct}%`;
+      document.getElementById('kpiTotalChecks').textContent = totalChecksCount;
+      document.getElementById('kpiRepair').textContent = sumRepair;
+      document.getElementById('kpiRefill').textContent = sumRefill;
+
+      const urgentBody = document.getElementById('urgentTableBody');
+      if (urgentRows.length === 0) {
+        urgentBody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-slate-400">ไม่มีรายการแจ้งชำรุดหรือขาดแคลน</td></tr>';
+      } else {
+        urgentBody.innerHTML = urgentRows.map(row => `
+          <tr>
+            <td class="py-2.5 px-3 font-medium">${escapeHtml(row.vehicle)}</td>
+            <td class="py-2.5 px-3 font-mono text-xs">${escapeHtml(row.code)}</td>
+            <td class="py-2.5 px-3">${escapeHtml(row.name)}</td>
+            <td class="py-2.5 px-3 text-xs text-slate-500">${escapeHtml(row.category)}</td>
+            <td class="py-2.5 px-3">
+              <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${
+                row.status === 'ชำรุด' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'
+              }">${escapeHtml(row.status)}</span>
+            </td>
+            <td class="py-2.5 px-3 text-xs text-slate-600">${escapeHtml(row.note)}</td>
+            <td class="py-2.5 px-3 text-xs text-slate-500">${escapeHtml(row.dateStr)}</td>
+          </tr>
+        `).join('');
+      }
+
+      renderCharts(latestMap, sumReady, sumRepair, sumRefill);
+    }
+
+    function renderCharts(latestMap, sumReady, sumRepair, sumRefill) {
+      const barLabels = VEHICLES.map(v => v.id);
+      const barPctValues = VEHICLES.map(v => {
+        const rec = latestMap[v.id];
+        if (!rec) return 0;
+        const tot = Number(rec.totalCount || EQUIPMENT_LIST.length);
+        return tot > 0 ? Number(((Number(rec.readyCount || 0) / tot) * 100).toFixed(1)) : 0;
+      });
+
+      const barCtx = document.getElementById('vehicleBarChart').getContext('2d');
+      if (barChartInstance) barChartInstance.destroy();
+      barChartInstance = new Chart(barCtx, {
+        type: 'bar',
+        data: {
+          labels: barLabels,
+          datasets: [{
+            label: '% ความพร้อมใช้งาน',
+            data: barPctValues,
+            backgroundColor: '#0284c7',
+            borderRadius: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true, max: 100 }
+          }
+        }
+      });
+
+      const doughnutCtx = document.getElementById('statusDoughnutChart').getContext('2d');
+      if (doughnutChartInstance) doughnutChartInstance.destroy();
+      doughnutChartInstance = new Chart(doughnutCtx, {
+        type: 'doughnut',
+        data: {
+          labels: ['พร้อมใช้', 'ชำรุด', 'ต้องเติม'],
+          datasets: [{
+            data: [sumReady, sumRepair, sumRefill],
+            backgroundColor: ['#10b981', '#e11d48', '#f59e0b']
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false
+        }
+      });
+    }
+
+    function renderHistory() {
+      const vFilter = document.getElementById('historyVehicleFilter').value;
+      const q = document.getElementById('historySearch').value.trim().toLowerCase();
+      const tbody = document.getElementById('historyTableBody');
+
+      const filtered = records.filter(r => {
+        const matchV = vFilter === 'ALL' || r.vehicle === vFilter;
+        const hay = `${r.dateStr || ''} ${r.vehicle || ''} ${r.inspector || ''} ${r.shift || ''}`.toLowerCase();
+        const matchQ = !q || hay.includes(q);
+        return matchV && matchQ;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-slate-400">ยังไม่มีข้อมูลประวัติการตรวจเช็ค</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(r => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-3 text-xs font-medium text-slate-700">${escapeHtml(r.dateStr)}</td>
+          <td class="py-2.5 px-3 font-semibold text-slate-800">${escapeHtml(r.vehicle)}</td>
+          <td class="py-2.5 px-3">${escapeHtml(r.inspector)}</td>
+          <td class="py-2.5 px-3 text-xs text-slate-600">${escapeHtml(r.shift)}</td>
+          <td class="py-2.5 px-3 text-center font-bold text-emerald-600">${r.readyCount}</td>
+          <td class="py-2.5 px-3 text-center font-bold text-rose-600">${r.repairCount}</td>
+          <td class="py-2.5 px-3 text-center font-bold text-amber-600">${r.refillCount}</td>
+          <td class="py-2.5 px-3 text-center">
+            <button type="button" onclick="openDetailModal('${r.id}')"
+              class="px-3 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-semibold cursor-pointer">
+              ดูรายละเอียด
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function openDetailModal(id) {
+      const rec = records.find(r => String(r.id) === String(id));
+      if (!rec) return;
+
+      const rowsHtml = Object.entries(rec.items || {}).map(([code, info]) => `
+        <tr class="border-b border-slate-100">
+          <td class="py-2 px-2.5 font-mono text-xs">${escapeHtml(code)}</td>
+          <td class="py-2 px-2.5">${escapeHtml(info.name || code)}</td>
+          <td class="py-2 px-2.5">
+            <span class="px-2 py-0.5 rounded text-xs font-semibold ${
+              info.status === 'พร้อมใช้'
+                ? 'bg-emerald-100 text-emerald-700'
+                : info.status === 'ชำรุด'
+                ? 'bg-rose-100 text-rose-700'
+                : 'bg-amber-100 text-amber-800'
+            }">${escapeHtml(info.status)}</span>
+          </td>
+          <td class="py-2 px-2.5 text-xs text-slate-600">${escapeHtml(info.note || '-')}</td>
+        </tr>
+      `).join('');
+
+      document.getElementById('detailModalBody').innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <div><span class="font-semibold">หน่วยงาน:</span> โรงพยาบาลยะรัง</div>
+          <div><span class="font-semibold">รถพยาบาล:</span> ${escapeHtml(rec.vehicle)}</div>
+          <div><span class="font-semibold">ผู้ตรวจ:</span> ${escapeHtml(rec.inspector)}</div>
+          <div><span class="font-semibold">เวร:</span> ${escapeHtml(rec.shift)}</div>
+          <div><span class="font-semibold">วันที่/เวลา:</span> ${escapeHtml(rec.dateStr)}</div>
+          <div><span class="font-semibold">สรุป:</span> พร้อมใช้ ${rec.readyCount} / ชำรุด ${rec.repairCount} / ต้องเติม ${rec.refillCount}</div>
+        </div>
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 text-xs">
+                <th class="py-2 px-2.5">รหัส</th>
+                <th class="py-2 px-2.5">รายการอุปกรณ์</th>
+                <th class="py-2 px-2.5">สถานะ</th>
+                <th class="py-2 px-2.5">หมายเหตุ</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      `;
+
+      const modal = document.getElementById('detailModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDetailModal() {
+      const modal = document.getElementById('detailModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function openSettingsModal() {
+      loadConfig();
+      const modal = document.getElementById('settingsModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeSettingsModal() {
+      const modal = document.getElementById('settingsModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function exportHistoryCSV() {
+      if (records.length === 0) {
+        alert('ไม่มีข้อมูลสำหรับ Export');
+        return;
+      }
+      const headers = ['ID', 'วันที่/เวลา', 'หมายเลขรถ', 'ผู้ตรวจเช็ค', 'เวร', 'พร้อมใช้', 'ชำรุด', 'ต้องเติม', 'รวมทั้งหมด'];
+      const lines = [headers.join(',')];
+      records.forEach(r => {
+        const row = [
+          r.id, r.dateStr, r.vehicle, r.inspector, r.shift,
+          r.readyCount, r.repairCount, r.refillCount, r.totalCount
+        ].map(val => `"${String(val ?? '').replace(/"/g, '""')}"`);
+        lines.push(row.join(','));
+      });
+
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ambulance_check_yarang_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    document.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
